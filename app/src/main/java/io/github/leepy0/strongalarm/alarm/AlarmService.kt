@@ -113,6 +113,8 @@ class AlarmService : Service() {
     private var driveDetector: DriveDetector? = null
     private var watchSteps = 0
     private var watchJob: Job? = null
+    /** 첫 해제 시각. 다시 울린 뒤 다시 감시해도 1시간은 여기서부터 셈 (0 = 아직 해제 전) */
+    private var watchWindowStart = 0L
     /** 전날 울림 확인 → 쉬는 날 버튼 무시 */
     private var restLocked = false
     /** 테스트 알람 종료 처리 중 도착한 실제 알람 → 종료 후 바로 울림 */
@@ -315,6 +317,8 @@ class AlarmService : Service() {
         }
 
         if (!test && !reRing) startSwitchTimer(settings)
+        // 새 알람이면 감시 1시간을 새로 셈 (다시 울림이면 첫 해제 기준 유지)
+        if (!reRing) watchWindowStart = 0L
         log("울림 시작 — $reason" + if (restLocked) " (전날 확인: 쉬는 날 버튼 잠금)" else "")
     }
 
@@ -487,7 +491,7 @@ class AlarmService : Service() {
         val steps = ui.steps
         val breakdown = "폰 ${ui.phoneSteps} · 워치 ${ui.watchSteps}"
         val test = this.test
-        val watchAfter = !test && !byHoliday && Stores.settings.get(ctx).reRingEnabled
+        val watchAfter = !test && !byHoliday && Stores.settings.get(ctx).reRingAllowed(ringDate)
         stopRinging()
 
         // 워치 종료: 유실 대비 3회 전송
@@ -525,7 +529,10 @@ class AlarmService : Service() {
         AlarmSession.reset()
         watchTracker = tracker
         watchSteps = 0
-        wakeWatch = WakeWatch(System.currentTimeMillis(), idleMin * 60_000L)
+        val dismissedAt = System.currentTimeMillis()
+        if (watchWindowStart == 0L) watchWindowStart = dismissedAt
+        // 창은 첫 해제부터, 무활동 시계는 지금부터
+        wakeWatch = WakeWatch(watchWindowStart, idleMin * 60_000L).also { it.onActive(dismissedAt) }
         mode = Mode.WATCHING
         // 운전 중엔 걸음·폰 사용이 없어 잠든 걸로 오판 → 차량 이동이 잡히면 감시 종료
         driveDetector = DriveDetector(this) { what -> onMoving(what) }.also {
@@ -549,6 +556,13 @@ class AlarmService : Service() {
                 delay(WATCH_POLL_MS)
                 val w = wakeWatch ?: return@launch
                 val now = System.currentTimeMillis()
+                // 감시 중 설정을 끄거나 그날을 쉬는 날로 바꾸면 그만둠
+                if (!Stores.settings.get(ctx).reRingAllowed(ringDate)) {
+                    log("기상 후 감시 종료 — 다시 울리기 꺼짐 또는 쉬는 날로 바꿈")
+                    endWatching()
+                    finishIdle()
+                    return@launch
+                }
                 // 폰 사용 = 화면이 켜져 있고 잠금이 풀린 상태
                 if (pm.isInteractive && !km.isKeyguardLocked) w.onActive(now)
                 when (w.check(now)) {

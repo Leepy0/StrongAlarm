@@ -38,4 +38,10 @@ class WakeWatchTest {
         for (t in 5..55 step 5) w.onActive(t * min)
         assertEquals(Verdict.WAIT, w.check(59 * min))
     }
+    @Test fun reWatchAfterReRingKeepsFirstWindow() {
+        // 첫 해제 0분, 다시 울림을 50분에 끄고 다시 감시 → 무활동 시계만 새로, 창은 60분에 끝
+        val w = WakeWatch(startAt = 0, idleMs = 10 * min, windowMs = 60 * min).also { it.onActive(50 * min) }
+        assertEquals(Verdict.WAIT, w.check(59 * min))
+        assertEquals(Verdict.EXPIRED, w.check(60 * min))
+    }
 }

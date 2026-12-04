@@ -67,6 +67,9 @@ data class AppSettings(
     val confirmedOffDates: Set<LocalDate>
         get() = confirmedOff.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet()
 
+    /** 다시 잠듦 감시·다시 울림을 계속해도 되는지: 설정이 켜져 있고 그날을 쉬는 날로 바꾸지 않았을 때만 */
+    fun reRingAllowed(date: LocalDate) = reRingEnabled && !isSkipped(date) && date !in confirmedOffDates
+
     // ── 날짜별 지정 변경 (서로 겹치지 않게 정리) ──
 
     /** 그날만 시각 변경 = 울림. 쉬는 날 지정은 해제 */

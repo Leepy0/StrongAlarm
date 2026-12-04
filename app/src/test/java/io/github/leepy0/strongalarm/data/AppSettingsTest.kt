@@ -49,4 +49,13 @@ class AppSettingsTest {
         val s = AppSettings(overrides = mapOf(day.toString() to "not-a-time"))
         assertNull(s.overrideFor(day))
     }
+
+    @Test fun reRingStopsWhenTurnedOffOrDayBecomesRestDay() {
+        val on = AppSettings(reRingEnabled = true)
+        assertTrue(on.reRingAllowed(day))
+        assertFalse(AppSettings().reRingAllowed(day))
+        assertFalse(on.withSkip(day).reRingAllowed(day))
+        assertFalse(on.withConfirmedOff(listOf(day)).reRingAllowed(day))
+        assertTrue(on.withSkip(other).reRingAllowed(day))
+    }
 }
